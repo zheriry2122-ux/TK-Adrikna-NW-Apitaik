@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="Sistem Absensi Digital QR Code · TK Adrikna NW Apitaik — bisa dipasang sebagai aplikasi dan berjalan offline.">
-<title>Absensi QR – TK Adrikna NW Apitaik v4.42 (Supabase)</title>
+<title>Absensi QR – TK Adrikna NW Apitaik v4.43 (Supabase)</title>
 <meta name="theme-color" content="#5D4037">
 <script>try{if(localStorage.getItem("tk_mode")==="dark")document.documentElement.setAttribute("data-mode","dark")}catch(e){}</script>
 <meta name="mobile-web-app-capable" content="yes">
@@ -16972,7 +16972,7 @@ function rpCover(d,c,r,kv){
   d.setFillColor(...EME);d.circle(sx,sy,12.4,'F');d.setDrawColor(245,230,168);d.setLineWidth(.3);d.circle(sx,sy,11.2,'S');d.setFillColor(...IVO);d.circle(sx,sy,9.8,'F');
   d.setFont('times','bold');d.setFontSize(24);d.setTextColor(...rgb(p.c));d.text(p.h,sx,sy+3.6,{align:'center'});
   d.setFont('helvetica','bold');d.setFontSize(7.5);d.setTextColor(...EME);d.text(p.t.toUpperCase(),sx,271,{align:'center'});
-  if(r.n){d.setFont('helvetica','normal');d.setFontSize(6.8);d.setTextColor(90);d.text(r.pc+'% hadir  ·  Peringkat '+r.rank+'/'+c.total,sx,274.6,{align:'center'})}
+  if(r.n){d.setFont('helvetica','normal');d.setFontSize(6.8);d.setTextColor(90);d.text(r.pc+'% hadir'+(r.rank?'  ·  Peringkat '+r.rank+'/'+c.total:''),sx,274.6,{align:'center'})}
   }
   /* nomor seri & penerbitan */
   d.setFont('helvetica','bold');d.setFontSize(6.5);d.setTextColor(...GLD2);d.text('NOMOR SERI',cx,240,{align:'center'});
@@ -17054,8 +17054,56 @@ function rpList(){try{NLC=nlStats(RPS.k);rpNlUI()}catch(e){}
   $('#rpTbl').innerHTML=x.rows.length?`<table><tr><th>No</th><th>Nama</th><th>H</th><th>T</th><th>I</th><th>S</th><th>A</th><th>% Hadir</th><th>Predikat</th><th>Rank</th><th>Catatan Guru Kelas</th><th></th></tr>`+x.rows.map((r,i)=>{const n=esc(r.s.nis);return`<tr><td>${i+1}</td><td><a class="jk-link" data-n="${n}" onclick="rpView(this.dataset.n)">${esc(r.s.nama)}</a><br><small style="color:#6a7a70">${n}${NLC&&NLC.get(r.s.nis)?' &middot; Rata-rata nilai '+NLC.get(r.s.nis).avg:''}</small></td><td>${r.o.Hadir}</td><td>${r.o.Terlambat}</td><td>${r.o.Izin}</td><td>${r.o.Sakit}</td><td>${r.o.Alpa}</td><td>${pctBar(r.pc)}</td><td><span class="tag" style="background:${r.pr.c}">${r.pr.h}</span></td><td>${r.n?r.rank:'-'}</td><td style="min-width:200px"><input data-n="${n}" placeholder="Otomatis…" value="${esc(((D.raport||{})[r.s.nis]||{}).cat||'')}" onchange="rpSaveCat(this)"></td><td style="white-space:nowrap"><button class="btn s g" data-n="${n}" onclick="rpView(this.dataset.n)">👁</button> <button class="btn s" data-n="${n}" onclick="rpPdf('siswa',this.dataset.n)">⬇ PDF</button></td></tr>`}).join('')+'</table>':'<p style="padding:14px;color:#888">Belum ada siswa di kelas ini.</p>';
 }
 function rpSaveCat(el){D.raport=D.raport||{};const n=el.dataset.n,v=el.value.trim(),R=D.raport[n]=D.raport[n]||{};if(v){R.cat=v;R.catGuru=v}else{delete R.cat;delete R.catGuru}if(!Object.keys(R).length)delete D.raport[n];save()}
+/* ===== v4.43 · Absensi rapor: mode Auto (dari scan) / Manual (diketik) ===== */
+const RP_ABS=[['Sakit','Sakit'],['Izin','Izin'],['Alpa','Tanpa keterangan (Alpa)'],['Hadir','Hadir'],['Terlambat','Terlambat']];
+const rpAbsMode=nis=>(((D.raport||{})[nis])||{}).absMode==='manual'?'manual':'auto';
+const rpNum=v=>{const n=parseInt(String(v==null?'':v).replace(/\D/g,''),10);return isFinite(n)&&n>0?n:0};
+/** baris rapor "efektif": Auto = hasil scan; Manual = angka yang diketik (hari efektif & % dihitung dari angka itu) */
+function rpEff(r){
+  if(!r||rpAbsMode(r.s.nis)!=='manual')return r;
+  const M=(((D.raport||{})[r.s.nis])||{}).absM||{},o={};RP_ABS.forEach(([k])=>{o[k]=rpNum(M[k])});
+  const n=o.Hadir+o.Terlambat+o.Izin+o.Sakit+o.Alpa,pc=n?Math.round((o.Hadir+o.Terlambat)/n*100):0;
+  return Object.assign({},r,{o,n,pc,pr:rpPred(pc,n),rank:null,man:true});
+}
+const rpAbsTxt=(r,total)=>r.n?r.pc+'% hadir'+(r.rank?' · Peringkat '+r.rank+'/'+total:''):'Belum ada data';
+function rpAbsCtx(nis){const s=D.siswa.find(z=>z.nis==nis),x=rpData(s.kelas),r0=x.rows.find(z=>z.s.nis==nis);return{s,x,r0,r:rpEff(r0)}}
+function rpAbsSumHtml(r,total){
+  const p=r.pr;
+  return `<div class="rp-box" style="margin-top:12px"><div class="big" style="background:${p.c}">${p.h}</div><div><b>Kehadiran ${r.n?r.pc+'%':'-'}</b><br><small style="color:#6a7a70">Hari efektif ${r.n}${r.n&&r.rank?' · Peringkat '+r.rank+' dari '+total:''}</small></div></div>`;
+}
+function rpAbsHtml(nis){
+  const{x,r}=rpAbsCtx(nis),man=rpAbsMode(nis)==='manual',n=esc(nis),mt=rpMeta(),RD=(D.raport||{})[nis]||{},M=RD.absM||{};
+  const bar=`<div class="rp-mode" role="group" aria-label="Mode isi absensi"><span>Mode isi:</span><button type="button" class="${man?'':'on'}" aria-pressed="${!man}" data-n="${n}" onclick="rpAbsSetMode(this.dataset.n,'auto')">⚡ Auto</button><button type="button" class="${man?'on':''}" aria-pressed="${man}" data-n="${n}" onclick="rpAbsSetMode(this.dataset.n,'manual')">✍ Manual</button>${man?`<button type="button" class="rp-mreset" data-n="${n}" onclick="rpAbsReset(this.dataset.n)">↻ Salin ulang dari scan</button>`:''}</div>`;
+  const rows=RP_ABS.map(([k,l])=>man
+    ?`<tr><td>${l}</td><td><input type="number" min="0" step="1" inputmode="numeric" data-n="${n}" data-ak="${k}" value="${esc(M[k]==null?'':M[k])}" placeholder="Jumlah hari" aria-label="${l}" onchange="rpAbsInput(this)" oninput="rpAbsInput(this,1)"></td></tr>`
+    :`<tr><td>${l}</td><td><b>: ${r.o[k]}</b></td></tr>`).join('');
+  return `<div class="rp-abh"><span>Absensi (periode ${esc(mt.per)})</span></div>${bar}<table class="rp-id rp-abt">${rows}</table><div id="rpAbsSum">${rpAbsSumHtml(r,x.rows.length)}</div>`;
+}
+/** perbarui kotak ringkasan + footer cover tanpa merender ulang kolom (fokus ketik tidak hilang) */
+function rpAbsLive(nis){
+  const{x,r}=rpAbsCtx(nis),m=document.getElementById('rpModal');if(!m)return;
+  const sm=m.querySelector('#rpAbsSum');if(sm)sm.innerHTML=rpAbsSumHtml(r,x.rows.length);
+  const ft=m.querySelector('.rpc-ft');if(ft)ft.innerHTML=`<div class="rpc-seal" style="--c:${r.pr.c}">${r.pr.h}</div><div class="rpc-mc"><b>${esc(r.pr.t)}</b>${rpAbsTxt(r,x.rows.length)}</div>`;
+}
+function rpAbsRefresh(nis){const b=document.getElementById('rpAbsBox');if(b)b.innerHTML=rpAbsHtml(nis);rpAbsLive(nis)}
+window.rpAbsSetMode=function(nis,mode){
+  D.raport=D.raport||{};const R=D.raport[nis]=D.raport[nis]||{};
+  if(mode==='manual'){R.absMode='manual';if(!R.absM){const s=D.siswa.find(z=>z.nis==nis),r0=rpData(s.kelas).rows.find(z=>z.s.nis==nis);R.absM={};RP_ABS.forEach(([k])=>{R.absM[k]=String(r0.o[k])})}}
+  else delete R.absMode;
+  save();rpAbsRefresh(nis);
+};
+window.rpAbsReset=function(nis){
+  if(!confirm('Ganti angka manual dengan hasil scan absensi?'))return;
+  const R=D.raport[nis],s=D.siswa.find(z=>z.nis==nis),r0=rpData(s.kelas).rows.find(z=>z.s.nis==nis);
+  R.absM={};RP_ABS.forEach(([k])=>{R.absM[k]=String(r0.o[k])});save();rpAbsRefresh(nis);
+};
+window.rpAbsInput=function(el,live){
+  const nis=el.dataset.n;D.raport=D.raport||{};const R=D.raport[nis]=D.raport[nis]||{};
+  R.absM=R.absM||{};const v=String(el.value||'').replace(/\D/g,'');R.absM[el.dataset.ak]=v;
+  if(!live)save();rpAbsLive(nis);
+};
 function rpView(nis){
-  const s=D.siswa.find(z=>z.nis==nis);if(!s)return;const x=rpData(s.kelas),r=x.rows.find(z=>z.s.nis==nis),p=r.pr,mt=rpMeta();
+  const s=D.siswa.find(z=>z.nis==nis);if(!s)return;const x=rpData(s.kelas),r0=x.rows.find(z=>z.s.nis==nis),r=rpEff(r0),p=r.pr,mt=rpMeta();
   const old=document.getElementById('rpModal');if(old)old.remove();
   const m=document.createElement('div');m.className='modal-bg';m.id='rpModal';m.onclick=e=>{if(e.target===m)m.remove()};
   const RD=(D.raport||{})[s.nis]||{};
@@ -17098,11 +17146,9 @@ function rpView(nis){
   <table class="rp-id">
     <tr><td colspan="2" style="background:#EFEBE9;font-weight:700">Pertumbuhan Fisik</td></tr>
     ${[['Kebersihan',RD.bersih||''],['Berat badan',RD.bb||''],['Tinggi badan',RD.tb||''],['Lingkar kepala',RD.lk||'']].map(([a,b])=>`<tr><td>${a}</td><td><input data-n="${esc(nis)}" data-k="${a==='Kebersihan'?'bersih':a==='Berat badan'?'bb':a==='Tinggi badan'?'tb':'lk'}" value="${esc(b)}" onchange="rpSaveField(this)" placeholder="…" style="width:100%;border:0;border-bottom:1px solid #D7CCC8;background:transparent"></td></tr>`).join('')}
-    <tr class="rp-hd"><td colspan="2" style="background:#EFEBE9;font-weight:700;padding-top:8px">Absensi (periode ${esc(mt.per)})</td></tr>
-    ${[['Sakit',r.o.Sakit],['Izin',r.o.Izin],['Tanpa keterangan (Alpa)',r.o.Alpa],['Hadir',r.o.Hadir],['Terlambat',r.o.Terlambat]].map(([a,b])=>`<tr class="rp-hd"><td>${a}</td><td><b>: ${b}</b></td></tr>`).join('')}
   </table>
 
-  <div class="rp-box rp-hd" style="margin-top:12px"><div class="big" style="background:${p.c}">${p.h}</div><div><b>Kehadiran ${r.n?r.pc+'%':'-'}</b><br><small style="color:#6a7a70">Hari efektif ${r.n}${r.n?' · Peringkat '+r.rank+' dari '+x.rows.length:''}</small></div></div>
+  <div id="rpAbsBox" class="rp-hd">${rpAbsHtml(nis)}</div>
 
   ${akUser()?'':`<div class="row rp-tglrow">${rpTglFields()}</div>`}
   <div class="rp-ttd" style="display:flex;justify-content:space-between;margin-top:22px;font-size:12.5px;text-align:center">
@@ -17124,16 +17170,17 @@ function rpCoverHtml(s,p,r,total,mt){
   <div class="rpc-orn"><i></i><b></b><i></i></div><h2>RAPOR</h2><div class="rpc-sub">Laporan Capaian Perkembangan Peserta Didik</div>
   <div class="rpc-chip">Semester ${esc(mt.sem)} · Tahun Pelajaran ${esc(mt.ta)}</div>
   <div class="rpc-pl"><small>DIBERIKAN KEPADA</small><div class="rpc-nm">${esc(s.nama)}</div><div class="rpc-meta"><span>NIS<b class="rpc-vnis">${esc(s.nis)}</b></span><span>NISN<b class="rpc-vnisn">${esc(nisnOf(s)||'-')}</b></span><span>KELAS<b>${esc(s.kelas)}</b></span></div></div>
-  <div class="rpc-ft rp-hd"><div class="rpc-seal" style="--c:${p.c}">${p.h}</div><div class="rpc-mc"><b>${esc(p.t)}</b>${r.n?r.pc+'% hadir · Peringkat '+r.rank+'/'+total:'Belum ada data'}</div></div></div>`;
+  <div class="rpc-ft rp-hd"><div class="rpc-seal" style="--c:${p.c}">${p.h}</div><div class="rpc-mc"><b>${esc(p.t)}</b>${rpAbsTxt(r,total)}</div></div></div>`;
 }
 function rpPage(d,wm,c,r){
+  r=rpEff(r);
   const W=210,H=297,M=14,s=r.s,o=r.o,p=r.pr,nl=c.nl,nr=nl&&nl.get(s.nis),kv=h(s.nis+'|'+c.mt.per+'|'+r.pc+'|'+(nr?nr.avg:'')).toUpperCase();
   const I=rpIdent(s),RD0=(D.raport||{})[s.nis]||{};let y=58,li=65;
-  const pg=()=>{d.addPage();luxFrame(d,W,H);wmPut(d,wm,W,H);y=20},need=n=>{if(y+n>H-14)pg()},sec=(tt,n)=>{need(n||34);pdfSecL(d,String.fromCharCode(li++)+'. '+tt,y);y+=4};
+  const pg=()=>{d.addPage();luxFrame(d,W,H);wmPut(d,wm,W,H);y=20},need=n=>{if(y+n>H-14)pg()},sec=(tt,n,L)=>{need(n||34);pdfSecL(d,(L?L+'. ':'')+tt,y);y+=4};
   rpCover(d,c,r,kv);d.addPage();luxFrame(d,W,H);wmPut(d,wm,W,H);
   pdfKop(d,W,'RAPOR PESERTA DIDIK','Semester '+c.mt.sem+' - Tahun Pelajaran '+c.mt.ta);
   const TS={fontSize:9,halign:'center',cellPadding:1.6,lineColor:[170,165,140],lineWidth:.2,fillColor:false,textColor:[15,15,15]},HS={fillColor:[6,40,30],textColor:[245,230,168]};
-  sec('IDENTITAS PESERTA DIDIK');
+  sec('IDENTITAS PESERTA DIDIK',34,'A');
   const idTop=y;
   d.autoTable({startY:y,margin:{left:M,right:M+32},theme:'plain',styles:{fontSize:9,cellPadding:{top:.75,bottom:.75,left:1,right:1},textColor:[15,15,15],fillColor:false},
     columnStyles:{0:{cellWidth:50,textColor:[60,60,60]},1:{cellWidth:4},2:{fontStyle:'bold'}},
@@ -17144,14 +17191,6 @@ function rpPage(d,wm,c,r){
    if(ft){try{d.addImage(ft,'JPEG',fx,fy,fw,fh)}catch(e){}}
    else{d.setFont('helvetica','normal');d.setFontSize(7);d.setTextColor(130);d.text('FOTO',fx+fw/2,fy+fh/2-1,{align:'center'});d.text('3 x 4',fx+fw/2,fy+fh/2+3,{align:'center'})}
    y=Math.max(idEnd,fy+fh)+9;}
-  if(nr){
-    sec('NILAI MATA PELAJARAN',50);
-    const bd=nr.list.map((z,i)=>[i+1,z.m,z.v,z.pr,z.v>=nl.kkm?'Tuntas':'Belum Tuntas']),B={fontStyle:'bold',halign:'right'};
-    bd.push([{content:'Jumlah',colSpan:2,styles:B},{content:nr.sum,styles:{fontStyle:'bold'}},'','']);
-    bd.push([{content:'Rata-rata',colSpan:2,styles:B},{content:nr.avg,styles:{fontStyle:'bold'}},{content:nr.pr,styles:{fontStyle:'bold'}},{content:'Peringkat '+nr.rank+' / '+nr.total,styles:{fontStyle:'bold'}}]);
-    d.autoTable({startY:y,margin:{left:M,right:M},head:[['No','Mata Pelajaran','Nilai','Predikat','Keterangan (KKM '+nl.kkm+')']],body:bd,theme:'grid',styles:TS,headStyles:HS,alternateRowStyles:{fillColor:[247,242,224]},columnStyles:{0:{cellWidth:12},1:{halign:'left'}},didParseCell:h2=>{if(h2.section==='body'&&h2.column.index===4&&h2.cell.raw==='Belum Tuntas')h2.cell.styles.textColor=[155,35,53]}});
-    y=d.lastAutoTable.finalY+8;
-  }
   /* v4.34 · ASPEK PERKEMBANGAN: hanya aspek yang dicentang yang dicetak; kolom foto kegiatan per aspek */
   {const RD=(D.raport||{})[s.nis]||{},AH=RD.ah||{},AF=RD.af||{};
    const AL=RP_ASPEK.map((t,i)=>({t:t.replace(/^\d+\.\s*/,''),k:'a'+(i+1)})).filter(z=>!AH[z.k]);
@@ -17160,7 +17199,7 @@ function rpPage(d,wm,c,r){
      const FW=FL.some(a=>a.length>1)?62:46;
      /* susunan foto: 1 foto penuh; 2 atau lebih menjadi 2 kolom */
      const grid=a=>{const n=a.length,cols=n>1?2:1,tw=(FW-2*PD-G*(cols-1))/cols,th=n===1?(a[0].h>a[0].w?44:34)-2*PD:tw*.75,rows=Math.ceil(n/cols);return{n,cols,tw,th,rows,tot:rows*th+(rows-1)*G}};
-     sec('ASPEK PERKEMBANGAN DAN DESKRIPSI CAPAIAN ANAK',40);
+     sec('ASPEK PERKEMBANGAN DAN DESKRIPSI CAPAIAN ANAK',40,'B');
      let lp=d.internal.getNumberOfPages();
      d.autoTable({startY:y,margin:{left:M,right:M},
        head:[hasF?['Aspek Perkembangan','Deskripsi Capaian','Foto Kegiatan']:['Aspek Perkembangan','Deskripsi Capaian']],
@@ -17177,18 +17216,57 @@ function rpPage(d,wm,c,r){
        willDrawPage:()=>{const cp=d.internal.getCurrentPageInfo().pageNumber;if(cp>lp){lp=cp;luxFrame(d,W,H);wmPut(d,wm,W,H)}}});
      y=d.lastAutoTable.finalY+8;
    }}
+  if(nr){
+    sec('NILAI MATA PELAJARAN',50);
+    const bd=nr.list.map((z,i)=>[i+1,z.m,z.v,z.pr,z.v>=nl.kkm?'Tuntas':'Belum Tuntas']),B={fontStyle:'bold',halign:'right'};
+    bd.push([{content:'Jumlah',colSpan:2,styles:B},{content:nr.sum,styles:{fontStyle:'bold'}},'','']);
+    bd.push([{content:'Rata-rata',colSpan:2,styles:B},{content:nr.avg,styles:{fontStyle:'bold'}},{content:nr.pr,styles:{fontStyle:'bold'}},{content:'Peringkat '+nr.rank+' / '+nr.total,styles:{fontStyle:'bold'}}]);
+    d.autoTable({startY:y,margin:{left:M,right:M},head:[['No','Mata Pelajaran','Nilai','Predikat','Keterangan (KKM '+nl.kkm+')']],body:bd,theme:'grid',styles:TS,headStyles:HS,alternateRowStyles:{fillColor:[247,242,224]},columnStyles:{0:{cellWidth:12},1:{halign:'left'}},didParseCell:h2=>{if(h2.section==='body'&&h2.column.index===4&&h2.cell.raw==='Belum Tuntas')h2.cell.styles.textColor=[155,35,53]}});
+    y=d.lastAutoTable.finalY+8;
+  }
+  /* ===== v4.43 · C–F: catatan (teks dari isian rapor; kosong = kotak bergaris untuk tulis tangan) ===== */
+  const LH=4.7;
+  const noteBox=(txt,minL)=>{
+    const body=String(txt||'').trim();d.setFont('helvetica','normal');d.setFontSize(9.5);
+    const ln=body?d.splitTextToSize(body,W-2*M-6):[],tot=Math.max(ln.length,minL);let i=0;
+    while(i<tot){
+      const room=Math.floor((H-14-y-5)/LH);if(room<2){pg();continue}
+      const take=Math.min(tot-i,room),hh=take*LH+4;
+      d.setDrawColor(...GLD);d.setLineWidth(.3);d.roundedRect(M,y,W-2*M,hh,1.5,1.5);
+      for(let k=0;k<take;k++){const yy=y+4.2+k*LH;
+        if(ln[i+k]!==undefined){d.setFont('helvetica','normal');d.setFontSize(9.5);d.setTextColor(30);d.text(ln[i+k],M+3,yy)}
+        else{d.setDrawColor(205,198,170);d.setLineWidth(.15);d.line(M+3,yy+1.2,W-M-3,yy+1.2)}}
+      y+=hh+4;i+=take}
+  };
+  const RDn=(D.raport||{})[s.nis]||{};
+  const note=(L,tt,txt,minL)=>{sec(tt,22,L);y+=2.5;noteBox(txt,minL)};
+  note('C','CATATAN GURU',rpCat(r),2);
+  note('D','HARAPAN UNTUK SEMESTER SELANJUTNYA',RDn.harapan,2);
+  note('E','CATATAN GURU UNTUK ORANG TUA',RDn.catOt,2);
+  note('F','CATATAN ORANG TUA',RDn.catOrtu,3);
+  /* ===== G · Data perkembangan jasmani dan kesehatan (pertumbuhan fisik + absensi Auto/Manual) ===== */
+  sec('DATA PERKEMBANGAN JASMANI DAN KESEHATAN ANAK',52,'G');
+  d.autoTable({startY:y,margin:{left:M,right:M},theme:'grid',styles:{...TS,halign:'left',fontSize:9,cellPadding:1.25},headStyles:{...HS,halign:'left'},alternateRowStyles:{fillColor:[247,242,224]},
+    head:[[{content:'Pertumbuhan Fisik',colSpan:2}]],
+    body:[['Kebersihan',RDn.bersih],['Berat badan',RDn.bb],['Tinggi badan',RDn.tb],['Lingkar kepala',RDn.lk]].map(([a,b])=>[a,String(b||'-')]),
+    columnStyles:{0:{cellWidth:62,fontStyle:'bold',textColor:[6,40,30]}}});
+  y=d.lastAutoTable.finalY+4;
   if(rpShowH()){
-  sec('REKAPITULASI KEHADIRAN',24);
-  d.autoTable({startY:y,margin:{left:M,right:M},head:[['Hadir','Terlambat','Izin','Sakit','Alpa','Hari Efektif','% Hadir','Peringkat']],body:[[o.Hadir,o.Terlambat,o.Izin,o.Sakit,o.Alpa,r.n,r.pc+'%',r.n?r.rank+' / '+c.total:'-']],theme:'grid',styles:{...TS,fontSize:9.5,cellPadding:2.2},headStyles:HS,alternateRowStyles:{fillColor:[247,242,224]}});
-  y=d.lastAutoTable.finalY+8;
-  sec('KEDISIPLINAN KEHADIRAN',42);y+=1;
-  ST.forEach((k,i)=>{const yy=y+i*5.6;d.setFont('helvetica','normal');d.setFontSize(8.5);d.setTextColor(40);d.text(k,M,yy+3.8);d.setFillColor(236,232,214);d.roundedRect(M+20,yy,76,4.4,2,2,'F');if(r.n&&o[k]){d.setFillColor(...rgb(COL[k]));d.roundedRect(M+20,yy,Math.max(76*o[k]/r.n,3),4.4,2,2,'F')}d.setTextColor(40);d.text(o[k]+' hari'+(r.n?' ('+Math.round(o[k]/r.n*100)+'%)':''),M+99,yy+3.8)});
-  const px=W-M-22;d.setFillColor(...rgb(p.c));d.roundedRect(px-10,y,20,20,3,3,'F');d.setTextColor(255);d.setFont('times','bold');d.setFontSize(24);d.text(p.h,px,y+14.5,{align:'center'});
-  d.setTextColor(15);d.setFont('helvetica','bold');d.setFontSize(9.5);d.text(p.t,px,y+25,{align:'center'});
-  d.setFont('helvetica','normal');d.setFontSize(7.5);d.setTextColor(90);if(r.n)d.text(r.pc+'% - Peringkat '+r.rank+'/'+c.total,px,y+29.5,{align:'center'});d.setFontSize(6.5);d.text('A>=95  B>=85  C>='+PCT_MIN+'  D<'+PCT_MIN,px,y+33.5,{align:'center'});
-  y+=38;}
-  {const ct=rpCat(r);if(ct){sec('CATATAN GURU KELAS',20);y+=2;
-  d.setFont('helvetica','italic');d.setFontSize(9.5);d.setTextColor(30);const ln=d.splitTextToSize(ct,W-2*M);d.text(ln,M,y);y+=ln.length*4.6+4;}}
+    const B2={fontStyle:'bold'};
+    d.autoTable({startY:y,margin:{left:M,right:M},theme:'grid',styles:{...TS,halign:'left',fontSize:9,cellPadding:1.25},headStyles:{...HS,halign:'left'},alternateRowStyles:{fillColor:[247,242,224]},
+      head:[[{content:'Absensi (periode '+c.mt.per+')'+(r.man?' - diisi manual':''),colSpan:2}]],
+      body:[['Sakit',o.Sakit+' hari'],['Izin',o.Izin+' hari'],['Tanpa keterangan (Alpa)',o.Alpa+' hari'],['Hadir',o.Hadir+' hari'],['Terlambat',o.Terlambat+' hari'],
+        [{content:'Hari efektif',styles:B2},{content:r.n?r.n+' hari':'-',styles:B2}],
+        [{content:'Persentase kehadiran',styles:B2},{content:r.n?r.pc+'%  ('+p.h+' - '+p.t+')'+(r.rank?'  -  Peringkat '+r.rank+' / '+c.total:''):'-',styles:B2}]],
+      columnStyles:{0:{cellWidth:62,fontStyle:'bold',textColor:[6,40,30]}}});
+    y=d.lastAutoTable.finalY+6;
+    sec('KEDISIPLINAN KEHADIRAN',38);y+=1;
+    ST.forEach((k,i)=>{const yy=y+i*4.7;d.setFont('helvetica','normal');d.setFontSize(8.5);d.setTextColor(40);d.text(k,M,yy+3.8);d.setFillColor(236,232,214);d.roundedRect(M+20,yy,76,4.4,2,2,'F');if(r.n&&o[k]){d.setFillColor(...rgb(COL[k]));d.roundedRect(M+20,yy,Math.max(76*o[k]/r.n,3),4.4,2,2,'F')}d.setTextColor(40);d.text(o[k]+' hari'+(r.n?' ('+Math.round(o[k]/r.n*100)+'%)':''),M+99,yy+3.8)});
+    const px=W-M-22;d.setFillColor(...rgb(p.c));d.roundedRect(px-10,y,20,20,3,3,'F');d.setTextColor(255);d.setFont('times','bold');d.setFontSize(24);d.text(p.h,px,y+14.5,{align:'center'});
+    d.setTextColor(15);d.setFont('helvetica','bold');d.setFontSize(9.5);d.text(p.t,px,y+25,{align:'center'});
+    d.setFont('helvetica','normal');d.setFontSize(7.5);d.setTextColor(90);if(r.n)d.text(r.pc+'%'+(r.rank?' - Peringkat '+r.rank+'/'+c.total:''),px,y+28.5,{align:'center'});d.setFontSize(6.5);d.text('A>=95  B>=85  C>='+PCT_MIN+'  D<'+PCT_MIN,px,y+31.8,{align:'center'});
+    y+=35;
+  }
   const kq=ksOn('rapor')&&ks().qr?15:0;
   if(y>H-56-kq)pg();
   const ty=Math.max(y+8,H-76-kq);
@@ -21057,6 +21135,15 @@ window.rpAspFotoDel=function(btn){
 @media(min-width:520px){.kid-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.kid-sw i{width:16px}}
 </style>
 
+<style id="v443-rapor-abs">
+/* ===== v4.43 · Rapor: absensi Auto / Manual (G) ===== */
+#rpAbsBox .rp-abh{background:#EFEBE9;font-weight:700;padding:6px 8px;margin-top:8px;border-radius:6px 6px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between}
+#rpAbsBox .rp-mode{padding:6px 2px 4px}
+#rpAbsBox .rp-abt td{padding:3px 6px!important}
+#rpAbsBox .rp-abt input{width:100%;max-width:150px;border:0;border-bottom:1.5px solid #D7CCC8;background:transparent;padding:4px 2px;font:600 13px system-ui,sans-serif;color:inherit;outline:0;border-radius:0}
+#rpAbsBox .rp-abt input:focus{border-bottom-color:#5D4037;background:rgba(93,64,55,.05)}
+#rpAbsBox .rp-abt input::placeholder{font-weight:400;color:#a1887f}
+</style>
 <style id="v436-rapor-hadir">
 /* ===== v4.36 · centang tampilkan kehadiran di rapor & cover ===== */
 .rp-hck{display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:700;font-size:13px;margin:0;color:#5D4037}
